@@ -33,7 +33,7 @@ def releases(major: int) -> list[tuple[int, ...]]:
 
 
 def main() -> None:
-    init = ROOT / "ckksml_lattigo" / "__init__.py"
+    init = ROOT / "any_lattigo" / "__init__.py"
     text = init.read_text(encoding="utf-8")
     current = re.search(r'^LATTIGO_VERSION = "([^"]+)"$', text, flags=re.MULTILINE).group(1)
     pinned = tuple(map(int, current.split(".")))

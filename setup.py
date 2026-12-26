@@ -20,7 +20,7 @@ except ImportError:  # wheel >= 0.44 moved it into setuptools
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from ckksml_lattigo import library_name  # noqa: E402
+from any_lattigo import library_name  # noqa: E402
 
 
 class BuildGo(build_py):
@@ -28,8 +28,8 @@ class BuildGo(build_py):
         super().run()
         go = os.environ.get("GO") or shutil.which("go")
         if not go:
-            raise RuntimeError("building ckksml-lattigo needs Go (https://go.dev/dl/) on PATH or in $GO")
-        target = os.path.join(self.build_lib, "ckksml_lattigo", library_name())
+            raise RuntimeError("building any-lattigo needs Go (https://go.dev/dl/) on PATH or in $GO")
+        target = os.path.join(self.build_lib, "any_lattigo", library_name())
         os.makedirs(os.path.dirname(target), exist_ok=True)
         env = dict(os.environ, CGO_ENABLED="1")
         flags = ["-mod=vendor"] if os.path.isdir(os.path.join(HERE, "vendor")) else []
