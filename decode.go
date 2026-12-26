@@ -14,7 +14,6 @@ import (
 	"reflect"
 
 	"github.com/tuneinsight/lattigo/v6/core/rlwe"
-	"github.com/tuneinsight/lattigo/v6/schemes/ckks"
 	"github.com/tuneinsight/lattigo/v6/utils/buffer"
 )
 
@@ -35,7 +34,7 @@ func (r boundedReader) Peek(n int) ([]byte, error) {
 
 // decode reads obj from data: the whole of data, with bounded headers, and every coefficient row of the object of
 // length N, the ring degree of the context.
-func decode(obj io.ReaderFrom, data []byte, params ckks.Parameters) error {
+func decode(obj io.ReaderFrom, data []byte, params rlwe.Parameters) error {
 	r := boundedReader{buffer.NewBuffer(data)}
 	if _, err := obj.ReadFrom(r); err != nil {
 		return fmt.Errorf("malformed data: %w", err)
@@ -90,20 +89,20 @@ func checkRows(v reflect.Value, n int) error {
 
 // decodeCiphertext reads a ciphertext of degree 1, in the NTT domain, at a level of the context, with the slots of
 // the context.
-func decodeCiphertext(data []byte, params ckks.Parameters) (*rlwe.Ciphertext, error) {
-	ct := new(rlwe.Ciphertext)
+func decodeCiphertext(data []byte, ctx *context) (*rlwe.Ciphertext, error) {
+	ct, params := new(rlwe.Ciphertext), ctx.rp
 	if err := decode(ct, data, params); err != nil {
 		return nil, err
 	}
 	if ct.MetaData == nil || !ct.IsNTT || len(ct.Value) != 2 {
-		return nil, errors.New("malformed ciphertext: not a CKKS ciphertext of degree 1 in the NTT domain")
+		return nil, errors.New("malformed ciphertext: not a ciphertext of degree 1 in the NTT domain")
 	}
 	rows := len(ct.Value[0].Coeffs)
 	if rows == 0 || rows > params.MaxLevel()+1 || len(ct.Value[1].Coeffs) != rows {
 		return nil, fmt.Errorf("malformed ciphertext: %d and %d rows for at most %d levels", rows,
 			len(ct.Value[1].Coeffs), params.MaxLevel()+1)
 	}
-	if ct.LogDimensions != params.LogMaxDimensions() {
+	if ct.LogDimensions != ctx.dims {
 		return nil, errors.New("malformed ciphertext: slots of another ring")
 	}
 	return ct, nil

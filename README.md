@@ -1,13 +1,24 @@
 # any-lattigo
 
-The CKKS scheme of [Lattigo](https://github.com/tuneinsight/lattigo), a homomorphic encryption library written in Go,
-as a compiled C library in a Python package, installed with pip on Linux, Windows and macOS.
+[Lattigo](https://github.com/tuneinsight/lattigo), a homomorphic encryption library written in Go, for Python:
+computations on encrypted integers and real numbers, installed with pip on Linux, Windows and macOS.
 
 It was first made for [ckksml](https://github.com/ckksml/ckksml), but it does not depend on it and can be used in any
 project. It is not an official Lattigo package.
 
-Lattigo has no Python package. This repository holds a bridge that exports its CKKS scheme with a C interface, and
-builds it for:
+```python
+import any_lattigo as lattigo
+
+ctx = lattigo.BFV(depth=2)
+ctx.keygen()
+
+a = ctx.encrypt([1, 2, 3])
+b = ctx.encrypt([4, 5, 6])
+ctx.decrypt(a * b + 1)          # array([ 5, 11, 19])
+```
+
+Lattigo has no Python package. This repository holds a bridge that exports it with a C interface and a Python
+interface over it, and builds them for:
 
 | System | Python |
 |---|---|
@@ -24,8 +35,9 @@ installs on Python 3.9 or later.
 
 ckksml had to run on Lattigo on every platform, without Go or a compiler. The same package is useful elsewhere:
 
-- **Lattigo's CKKS from Python**, or from any language that can call a C library.
-- **Bootstrapping and multiparty keys**, which the bridge exports along with encryption and arithmetic.
+- **Lattigo from Python**, or from any language that can call a C library.
+- **Learning and teaching**: encrypted vectors with `+`, `*` and `@`, and parameters chosen for you.
+- **Data of several owners**: keys made by all of them together, thresholds and shared decryption.
 - **Several cores**: the operations of independent ciphertexts run in parallel, without the Python lock.
 - **ARM servers and boards**, such as AWS Graviton or a 64-bit Raspberry Pi OS.
 - **An example** of how to call a Go library from Python on five platforms.
@@ -33,12 +45,12 @@ ckksml had to run on Lattigo on every platform, without Go or a compiler. The sa
 Feel free to use it in your project. If it helps you, please leave a star on this repository: it helps other people
 find it.
 
-The bridge is ours and is not part of Lattigo: it exports what ckksml needs, not the whole library, and its interface
-may change between versions. Lattigo itself is compiled from its official release, without changes. A weekly check
-looks for a new release, which we then build, test and adopt.
+The bridge and the Python interface are ours and are not part of Lattigo, and may change between versions. Lattigo
+itself is compiled from its official release, without changes. A weekly check looks for a new release, which we then
+build, test and adopt.
 
-This is not an official project of Lattigo or Tune Insight. Lattigo is the work of its authors: please credit them,
-and report problems of these wheels here rather than to them.
+Lattigo is the work of its authors: please credit them, and report problems of these wheels here rather than to
+them.
 
 ## Installation
 
@@ -48,7 +60,64 @@ pip install any-lattigo
 
 The first release on PyPI is in preparation; until then this command does not find the package.
 
-With ckksml, choose the backend by name:
+## What it does
+
+| | |
+|---|---|
+| `BFV`, `BGV` | exact integers modulo a prime |
+| `CKKS` | approximate real and complex numbers, with bootstrapping |
+| all three | sums, products, rotations, matrices, polynomials, encrypted choices (`select`) |
+| `CKKS` | Chebyshev approximations, sign, step, maximum, minimum, inverse |
+| `LookupTables` | any function of one number, step functions included (blind rotation) |
+| `Server`, `Party` | keys shared by several parties, thresholds, decryption and refresh with all of them |
+
+The low-level parts of Lattigo, such as the arithmetic of polynomial rings, are not exposed: a program that needs them
+is better written in Go.
+
+### Real numbers
+
+```python
+import numpy as np
+import any_lattigo as lattigo
+
+ctx = lattigo.CKKS(depth=6)
+ctx.keygen()
+
+x = np.array([0.5, -1.2, 2.0])
+weights = np.array([[0.1, 0.2, 0.3], [1.0, 0.0, -1.0]])
+y = weights @ ctx.encrypt(x) + 0.5
+
+# any smooth function, by a polynomial that is near it on an interval
+tanh = np.polynomial.Chebyshev.interpolate(np.tanh, 15, (-3, 3)).coef
+ctx.decrypt(ctx.chebyshev(y, tanh, (-3, 3)))
+```
+
+`depth` is the number of products that can follow one another, and the ring and the primes are chosen for it with 128
+bits of security. `ctx.refresh(a)`, in a context made with `bootstrapping=True`, gives a ciphertext all its levels
+again; that takes a ring of dimension 2^16 and several gigabytes of memory.
+
+### A server that computes without the key
+
+```python
+ctx.rotation_keys([1], sums=[3], matrices=[weights])   # what the computation will need
+server = lattigo.load(ctx.to_bytes())                   # parameters and public keys, not the secret key
+
+a = server.load(ctx.encrypt([1.0, 2.0, 3.0]).to_bytes())
+answer = (weights @ a).to_bytes()
+
+ctx.decrypt(ctx.load(answer))
+```
+
+With the secret key at hand, the keys of rotations are made when they are first needed. A server does not have it, so
+`rotation_keys` makes them in advance.
+
+### Several parties
+
+Each party holds a share of the secret key, a server without secrets computes, and a result opens only if the parties
+take part. The [documentation of the module](any_lattigo/_parties.py) shows the exchange, all of it in bytes, and what
+it protects from.
+
+### With ckksml
 
 ```python
 from ckksml import CKKSParams
@@ -59,18 +128,23 @@ model.compile(X)
 model.predict(X_test, fhe="execute")
 ```
 
-Without ckksml, load the library with `ctypes`:
+### From C and other languages
 
-```python
-import ctypes
-import any_lattigo
+`any_lattigo.library_path()` gives the compiled library, and importing the package loads neither it nor NumPy. The
+functions are those marked `//export` in the `.go` files; [tests/test_bridge.py](tests/test_bridge.py) is a complete
+example with `ctypes`.
 
-lib = ctypes.CDLL(any_lattigo.library_path())
-```
+## Before you rely on it
 
-The functions are those marked `//export` in [bridge.go](bridge.go) and [multiparty.go](multiparty.go).
-[tests/test_bridge.py](tests/test_bridge.py) is a complete example: it creates keys, encrypts two vectors, adds,
-multiplies and rotates them, and decrypts the results.
+- The parameters have 128 bits of security by the tables of the Homomorphic Encryption Standard. `security=None`
+  removes the check, for tests only.
+- A decrypted CKKS result carries an error that depends on the secret key. Do not send decrypted values to whoever made
+  the ciphertext.
+- The noise that hides the key in the shares of `Party` is part of a CKKS result; with the default `scale_bits=40` it is
+  small. Use 55 to hide the key better, or BFV and BGV, where it costs no precision.
+- The protocols of several parties assume that everyone follows them. They do not detect a party that cheats.
+- The bridge has not been audited.
+- Lattigo runs on Go, which does not survive `fork`: with `multiprocessing`, use the `spawn` start method.
 
 ## Versions
 
@@ -85,7 +159,7 @@ The package has its own version numbers, because the bridge changes independentl
 2. Compiles it with `go build -buildmode=c-shared` for each system. Both macOS wheels are built on an Intel Mac, the
    Apple silicon one by cross-compilation. Each library must need nothing but the system's own libraries.
 3. Installs each wheel on a clean machine of its system, without Go or a compiler, where the
-   [tests of the C interface](tests), the backend tests of ckksml and encrypted predictions must pass.
+   [tests of both interfaces](tests), the backend tests of ckksml and encrypted predictions must pass.
 
 A version tag publishes the wheels only if every build and every test passed.
 [.github/workflows/upstream.yml](.github/workflows/upstream.yml) checks for new releases of Lattigo every week, and

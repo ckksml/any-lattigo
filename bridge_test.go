@@ -175,3 +175,79 @@ func TestConcurrentDecryption(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// TestConcurrentIntegersAndNewKeys computes on integers on many goroutines while each of them adds the key of its own
+// rotation to the context.
+func TestConcurrentIntegersAndNewKeys(t *testing.T) {
+	const T, slots = 65537, 1 << 12
+	p, err := ckks.NewParametersFromLiteral(ckks.ParametersLiteral{
+		LogN: 12, LogQ: []int{55, 45, 45}, LogP: []int{55, 55}, LogDefaultScale: 40})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bfv := range []bool{false, true} {
+		h, err := tNewIntContext(p.LogN(), p.Q(), p.P(), T, bfv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = tKeygen(h, nil); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		for g := 0; g < 8; g++ {
+			wg.Add(1)
+			go func(g int) {
+				defer wg.Done()
+				x := make([]int64, slots)
+				for i := range x {
+					x[i] = int64((i*7+g)%100 - 50)
+				}
+				run := func() ([]int64, error) {
+					top, k := p.MaxLevel(), int64(g+1)
+					a, err := tIntEncrypt(h, x, top)
+					if err != nil {
+						return nil, err
+					}
+					defer tFree(a)
+					if err = tRotationKey(h, k); err != nil {
+						return nil, err
+					}
+					r, err := tIntRotate(h, a, k)
+					if err != nil {
+						return nil, err
+					}
+					defer tFree(r)
+					s, err := tSelector(h, 1, top)
+					if err != nil {
+						return nil, err
+					}
+					defer tFree(s)
+					c, err := tSelect(h, r, s)
+					if err != nil {
+						return nil, err
+					}
+					defer tFree(c)
+					m, err := tIntMul(h, c, a)
+					if err != nil {
+						return nil, err
+					}
+					defer tFree(m)
+					return tIntDecrypt(h, m, slots/2)
+				}
+				got, err := run()
+				if err != nil {
+					t.Errorf("goroutine %d: %v", g, err)
+					return
+				}
+				for i, v := range got {
+					if want := x[i] * x[(i+g+1)%(slots/2)]; v != want {
+						t.Errorf("goroutine %d, slot %d: %d instead of %d", g, i, v, want)
+						return
+					}
+				}
+			}(g)
+		}
+		wg.Wait()
+		tFree(h)
+	}
+}

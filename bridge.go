@@ -1,4 +1,6 @@
-// Package main is a C library over Lattigo's CKKS, for the lattigo backend of ckksml (ckksml/ckks/libraries/lattigo.py).
+// Package main is a C library over Lattigo: CKKS in this file, BGV and BFV in integers.go, the circuits of every scheme
+// in circuits.go and the keys of several parties in multiparty.go. The Python package any_lattigo is written on it, and
+// so is the lattigo backend of ckksml.
 //
 // Every Lattigo object (context, plaintext, ciphertext) lives in a table on the Go side and is named by a handle, a
 // positive 64-bit integer, so no Go pointer crosses into C. Functions return 0 on success and a positive code on failure, with the
@@ -34,11 +36,18 @@ import (
 	"github.com/tuneinsight/lattigo/v6/circuits/ckks/mod1"
 	"github.com/tuneinsight/lattigo/v6/circuits/ckks/polynomial"
 	"github.com/tuneinsight/lattigo/v6/core/rlwe"
+	"github.com/tuneinsight/lattigo/v6/ring"
+	"github.com/tuneinsight/lattigo/v6/schemes/bgv"
 	"github.com/tuneinsight/lattigo/v6/schemes/ckks"
 )
 
 type context struct {
-	params  ckks.Parameters
+	rp   rlwe.Parameters // the ring and the moduli, common to every scheme
+	dims ring.Dimensions // the slots of a ciphertext
+
+	params ckks.Parameters // CKKS contexts
+	ints   *integers       // BGV and BFV contexts (integers.go), nil in a CKKS context
+
 	mu      sync.Mutex // guards sk, pk, evk, workers, sealers and openers
 	workers chan *ckks.Evaluator
 	sealers chan *sealer
@@ -55,6 +64,8 @@ type context struct {
 	boots   chan *bootstrapping.Evaluator
 
 	mp *multipartyState // multiparty keys (multiparty.go)
+
+	keyMu sync.Mutex // held by the calls that add keys to evk, so that none loses those of another
 }
 
 // Ciphertexts become garbage as soon as Python releases them, and Go's default collector lets the heap grow to
@@ -235,9 +246,32 @@ func ckl_context_new(logN C.int, q *C.uint64_t, nq C.int, p *C.uint64_t, np C.in
 	if err != nil {
 		return fail(err)
 	}
-	ctx := &context{params: params}
+	ctx := &context{rp: *params.GetRLWEParameters(), dims: params.LogMaxDimensions(), params: params}
 	ctx.setKeys(nil)
 	return output(out, ctx)
+}
+
+// ckl_set_scale sets the default scale of a CKKS context, 2^40 at first, before any other call: the comparison,
+// inverse and refresh circuits give their results at this scale.
+//
+//export ckl_set_scale
+func ckl_set_scale(h C.uint64_t, logScale C.int) (rc C.int) {
+	defer guard(&rc)
+	ctx, err := get[*context](h)
+	if err != nil {
+		return fail(err)
+	}
+	if ctx.ints != nil {
+		return fail(errNotCKKS)
+	}
+	lit := ctx.params.ParametersLiteral()
+	lit.LogDefaultScale = int(logScale)
+	params, err := ckks.NewParametersFromLiteral(lit)
+	if err != nil {
+		return fail(err)
+	}
+	ctx.params = params
+	return 0
 }
 
 //export ckl_slots
@@ -246,7 +280,7 @@ func ckl_slots(h C.uint64_t) C.int {
 	if err != nil {
 		return fail(err)
 	}
-	return C.int(ctx.params.MaxSlots())
+	return C.int(1 << (ctx.dims.Rows + ctx.dims.Cols))
 }
 
 //export ckl_keygen
@@ -256,7 +290,7 @@ func ckl_keygen(h C.uint64_t, steps *C.longlong, ns C.int) (rc C.int) {
 	if err != nil {
 		return fail(err)
 	}
-	kgen := ckks.NewKeyGenerator(ctx.params)
+	kgen := rlwe.NewKeyGenerator(ctx.rp)
 	ctx.sk, ctx.pk = kgen.GenKeyPairNew()
 	rlk := kgen.GenRelinearizationKeyNew(ctx.sk)
 	ks := make([]int, int(ns))
@@ -267,7 +301,7 @@ func ckl_keygen(h C.uint64_t, steps *C.longlong, ns C.int) (rc C.int) {
 	}
 	var gks []*rlwe.GaloisKey
 	if len(ks) > 0 {
-		gks = kgen.GenGaloisKeysNew(ctx.params.GaloisElements(ks), ctx.sk)
+		gks = kgen.GenGaloisKeysNew(ctx.rp.GaloisElements(ks), ctx.sk)
 	}
 	ctx.setKeys(rlwe.NewMemEvaluationKeySet(rlk, gks...))
 	ctx.setPublicKey(ctx.pk)
@@ -417,21 +451,23 @@ func ckl_key_load(h C.uint64_t, which C.int, buf *C.uchar, n C.size_t) (rc C.int
 	switch which {
 	case keySecret:
 		sk := new(rlwe.SecretKey)
-		if err = decode(sk, data, ctx.params); err != nil {
+		if err = decode(sk, data, ctx.rp); err != nil {
 			return fail(err)
 		}
 		ctx.setSecretKey(sk)
 	case keyPublic:
 		pk := new(rlwe.PublicKey)
-		if err = decode(pk, data, ctx.params); err != nil {
+		if err = decode(pk, data, ctx.rp); err != nil {
 			return fail(err)
 		}
 		ctx.setPublicKey(pk)
 	case keyRelin, keyRotation:
 		part := new(rlwe.MemEvaluationKeySet)
-		if err = decode(part, data, ctx.params); err != nil {
+		if err = decode(part, data, ctx.rp); err != nil {
 			return fail(err)
 		}
+		ctx.keyMu.Lock()
+		defer ctx.keyMu.Unlock()
 		evk := rlwe.NewMemEvaluationKeySet(nil)
 		if ctx.evk != nil {
 			evk.RelinearizationKey, evk.GaloisKeys = ctx.evk.RelinearizationKey, ctx.evk.GaloisKeys
@@ -447,7 +483,7 @@ func ckl_key_load(h C.uint64_t, which C.int, buf *C.uchar, n C.size_t) (rc C.int
 			return fail(errors.New("bootstrapping keys given to a context without bootstrapping"))
 		}
 		btpEvk := new(bootstrapping.EvaluationKeys)
-		if err = decode(btpEvk, data, ctx.params); err != nil {
+		if err = decode(btpEvk, data, ctx.rp); err != nil {
 			return fail(err)
 		}
 		ctx.setBootstrapKeys(btpEvk)
@@ -557,26 +593,7 @@ func ckl_bootstrap(h, a C.uint64_t, logB C.int, out *C.uint64_t) C.int {
 		if err != nil {
 			return nil, err
 		}
-		b, release, err := ctx.bootstrapper()
-		if err != nil {
-			return nil, err
-		}
-		defer release()
-		in := x.CopyNew()
-		factor := new(big.Int).Lsh(big.NewInt(1), uint(shift))
-		in.Scale = in.Scale.Mul(rlwe.NewScale(factor))
-		res, err := b.Bootstrap(in)
-		if err != nil {
-			return nil, err
-		}
-		if shift > 0 {
-			s := res.Scale
-			if err = e.Mul(res, factor, res); err != nil {
-				return nil, err
-			}
-			res.Scale = s
-		}
-		return res, nil
+		return ctx.bootstrap(e, x, shift)
 	})
 }
 
@@ -615,8 +632,31 @@ func ckl_plaintext(h C.uint64_t, vals *C.double, n C.int, level C.int, scale C.d
 // sealer encrypts on a worker: Lattigo's encryptors and encoders are not safe for concurrent use. Each encryptor
 // draws its randomness from its own generator, seeded from crypto/rand.
 type sealer struct {
-	ecd *ckks.Encoder
-	enc *rlwe.Encryptor
+	ecd  *ckks.Encoder
+	iecd *bgv.Encoder // instead of ecd in BGV and BFV contexts
+	enc  *rlwe.Encryptor
+}
+
+// seal runs f with a sealer of the context, from the pool of the public key it was called with.
+func (ctx *context) seal(pk *rlwe.PublicKey, pool chan *sealer, f func(w *sealer) (any, error)) (any, error) {
+	var w *sealer
+	select {
+	case w = <-pool:
+	default:
+		w = &sealer{enc: rlwe.NewEncryptor(ctx.rp, pk)}
+		if ctx.ints != nil {
+			w.iecd = bgv.NewEncoder(ctx.ints.params)
+		} else {
+			w.ecd = ckks.NewEncoder(ctx.params)
+		}
+	}
+	defer func() {
+		select {
+		case pool <- w:
+		default:
+		}
+	}()
+	return f(w)
 }
 
 // ckl_encrypt encrypts a vector on a worker (the values are copied first).
@@ -636,23 +676,13 @@ func ckl_encrypt(h C.uint64_t, vals *C.double, n C.int, level C.int, scale C.dou
 	}
 	values, lvl, s := float64s(vals, n), int(level), float64(scale)
 	return spawn(h, out, nil, func(_ *ckks.Evaluator, _ []any) (any, error) {
-		var w *sealer
-		select {
-		case w = <-sealers:
-		default:
-			w = &sealer{ecd: ckks.NewEncoder(ctx.params), enc: ckks.NewEncryptor(ctx.params, pk)}
-		}
-		defer func() {
-			select {
-			case sealers <- w:
-			default:
+		return ctx.seal(pk, sealers, func(w *sealer) (any, error) {
+			pt, err := encode(ctx, w.ecd, values, lvl, s)
+			if err != nil {
+				return nil, err
 			}
-		}()
-		pt, err := encode(ctx, w.ecd, values, lvl, s)
-		if err != nil {
-			return nil, err
-		}
-		return w.enc.EncryptNew(pt)
+			return w.enc.EncryptNew(pt)
+		})
 	})
 }
 
@@ -667,26 +697,12 @@ func ckl_decrypt(h C.uint64_t, hct C.uint64_t, vals *C.double, n C.int) (rc C.in
 	if err != nil {
 		return fail(err)
 	}
-	ctx.mu.Lock()
-	sk, openers := ctx.sk, ctx.openers
-	ctx.mu.Unlock()
-	if sk == nil {
-		return fail(errors.New("no secret key"))
+	if ctx.ints != nil {
+		return fail(errNotCKKS)
 	}
-	var w *opener
-	select {
-	case w = <-openers:
-	default:
-		w = &opener{ecd: ckks.NewEncoder(ctx.params), dec: ckks.NewDecryptor(ctx.params, sk)}
-	}
-	defer func() {
-		select {
-		case openers <- w:
-		default:
-		}
-	}()
 	values := make([]float64, ctx.params.MaxSlots())
-	if err = w.ecd.Decode(w.dec.DecryptNew(ct), values); err != nil {
+	err = ctx.open(func(w *opener) error { return w.ecd.Decode(w.dec.DecryptNew(ct), values) })
+	if err != nil {
 		return fail(err)
 	}
 	if int(n) > len(values) {
@@ -789,8 +805,37 @@ func keySet(evk *rlwe.MemEvaluationKeySet) rlwe.EvaluationKeySet {
 // decryptor and encoder, as Lattigo asks of goroutines that share keys (ShallowCopy), and reads the secret key under
 // the lock, since loading a key replaces it.
 type opener struct {
-	ecd *ckks.Encoder
-	dec *rlwe.Decryptor
+	ecd  *ckks.Encoder
+	iecd *bgv.Encoder // instead of ecd in BGV and BFV contexts
+	dec  *rlwe.Decryptor
+}
+
+// open runs f with a decryptor and an encoder that no other call is using.
+func (ctx *context) open(f func(w *opener) error) error {
+	ctx.mu.Lock()
+	sk, pool := ctx.sk, ctx.openers
+	ctx.mu.Unlock()
+	if sk == nil {
+		return errors.New("no secret key")
+	}
+	var w *opener
+	select {
+	case w = <-pool:
+	default:
+		w = &opener{dec: rlwe.NewDecryptor(ctx.rp, sk)}
+		if ctx.ints != nil {
+			w.iecd = bgv.NewEncoder(ctx.ints.params)
+		} else {
+			w.ecd = ckks.NewEncoder(ctx.params)
+		}
+	}
+	defer func() {
+		select {
+		case pool <- w:
+		default:
+		}
+	}()
+	return f(w)
 }
 
 // setSecretKey installs the secret key; decryptors made with the previous key are dropped.
@@ -814,18 +859,36 @@ func (ctx *context) setKeys(evk *rlwe.MemEvaluationKeySet) {
 	ctx.mu.Lock()
 	ctx.evk = evk
 	ctx.workers = make(chan *ckks.Evaluator, runtime.NumCPU())
+	if ctx.ints != nil {
+		ctx.ints.workers = make(chan *bgv.Evaluator, runtime.NumCPU())
+	}
 	ctx.mu.Unlock()
 }
 
-// spawn starts f on the results of the inputs and returns, in out, the handle of its result.
+var errNotCKKS = errors.New("this is a BGV or BFV context; the function needs a CKKS context")
+
+// spawn starts f, with an evaluator of a CKKS context, on the results of the inputs (see launch).
 func spawn(h C.uint64_t, out *C.uint64_t, inputs []C.uint64_t, f func(e *ckks.Evaluator, in []any) (any, error)) (rc C.int) {
 	defer guard(&rc)
 	ctx, err := get[*context](h)
 	if err != nil {
 		return fail(err)
 	}
+	if ctx.ints != nil {
+		return fail(errNotCKKS)
+	}
+	return launch(out, inputs, func(in []any) (any, error) {
+		e, release := ctx.evaluator()
+		defer release()
+		return f(e, in)
+	})
+}
+
+// launch starts f on the results of the inputs and returns, in out, the handle of its result.
+func launch(out *C.uint64_t, inputs []C.uint64_t, f func(in []any) (any, error)) C.int {
 	values := make([]any, len(inputs))
 	for i, hi := range inputs {
+		var err error
 		if values[i], err = lookup(hi); err != nil {
 			return fail(err)
 		}
@@ -849,9 +912,7 @@ func spawn(h C.uint64_t, out *C.uint64_t, inputs []C.uint64_t, f func(e *ckks.Ev
 		}
 		lim.running <- struct{}{}
 		defer func() { <-lim.running }()
-		e, release := ctx.evaluator()
-		defer release()
-		p.v, p.err = f(e, values)
+		p.v, p.err = f(values)
 	}()
 	return 0
 }
@@ -1152,7 +1213,7 @@ func ckl_ciphertext_load(h C.uint64_t, buf *C.uchar, n C.size_t, out *C.uint64_t
 	if err != nil {
 		return fail(err)
 	}
-	ct, err := decodeCiphertext(goBytes(buf, n), ctx.params)
+	ct, err := decodeCiphertext(goBytes(buf, n), ctx)
 	if err != nil {
 		return fail(err)
 	}

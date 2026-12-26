@@ -1,6 +1,6 @@
 package main
 
-// Multiparty CKKS (ckksml/multiparty.py): n parties hold additive shares of the secret key, a server aggregates
+// Computations with several parties, for every scheme: n parties hold additive shares of the secret key, a server aggregates
 // their messages, evaluates the model under the collective key and switches each party's results to that party's
 // own key with the help of every party (Mouchet et al., "Multiparty homomorphic encryption from ring-learning-with-
 // errors", PETS 2021, as implemented in Lattigo's multiparty package).
@@ -29,12 +29,12 @@ import (
 	bytesio "encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"unsafe"
 
 	"github.com/tuneinsight/lattigo/v6/core/rlwe"
 	"github.com/tuneinsight/lattigo/v6/multiparty"
 	"github.com/tuneinsight/lattigo/v6/ring"
-	"github.com/tuneinsight/lattigo/v6/schemes/ckks"
 	"github.com/tuneinsight/lattigo/v6/utils/sampling"
 )
 
@@ -45,6 +45,7 @@ type multipartyState struct {
 	round1    *multiparty.RelinearizationKeyGenShare // server: aggregate of the first relinearization round
 	galois    []*rlwe.GaloisKey                      // server: the collective rotation keys
 	partyKeys []*rlwe.PublicKey                      // the parties' own public keys (targets of the key switch)
+	threshold *thresholdState                        // party: see threshold.go
 }
 
 func packMessages(parts [][]byte) []byte {
@@ -108,15 +109,23 @@ func crs(seed []byte, label string, index uint64) (*sampling.KeyedPRNG, error) {
 	return sampling.NewKeyedPRNG(key)
 }
 
+// conjugateStep, in a list of rotations, asks for the key of the conjugation (CKKS) or of the exchange of the rows (BGV
+// and BFV).
+const conjugateStep = math.MinInt64
+
 func galoisElements(ctx *context, steps *C.longlong, ns C.int) []uint64 {
 	if ns <= 0 {
 		return nil
 	}
-	ks := make([]int, int(ns))
+	els := make([]uint64, int(ns))
 	for i, s := range unsafe.Slice((*int64)(unsafe.Pointer(steps)), int(ns)) {
-		ks[i] = int(s)
+		if s == conjugateStep {
+			els[i] = ctx.rp.GaloisElementOrderTwoOrthogonalSubgroup()
+		} else {
+			els[i] = ctx.rp.GaloisElement(int(s))
+		}
 	}
-	return ctx.params.GaloisElements(ks)
+	return els
 }
 
 type keyProtocols struct {
@@ -130,9 +139,9 @@ type keyProtocols struct {
 
 func newKeyProtocols(ctx *context, seed []byte, galEls []uint64) (*keyProtocols, error) {
 	p := &keyProtocols{
-		ckg: multiparty.NewPublicKeyGenProtocol(ctx.params),
-		rkg: multiparty.NewRelinearizationKeyGenProtocol(ctx.params),
-		gkg: multiparty.NewGaloisKeyGenProtocol(ctx.params),
+		ckg: multiparty.NewPublicKeyGenProtocol(ctx.rp),
+		rkg: multiparty.NewRelinearizationKeyGenProtocol(ctx.rp),
+		gkg: multiparty.NewGaloisKeyGenProtocol(ctx.rp),
 	}
 	prng, err := crs(seed, "public key", 0)
 	if err != nil {
@@ -169,7 +178,7 @@ func ckl_mp_party_round1(h C.uint64_t, seed *C.uchar, seedn C.size_t, steps *C.l
 	if err != nil {
 		return fail(err)
 	}
-	kgen := ckks.NewKeyGenerator(ctx.params)
+	kgen := rlwe.NewKeyGenerator(ctx.rp)
 	ctx.setSecretKey(kgen.GenSecretKeyNew())
 	own := kgen.GenPublicKeyNew(ctx.sk)
 
@@ -230,17 +239,17 @@ func ckl_mp_server_round1(h C.uint64_t, seed *C.uchar, seedn C.size_t, steps *C.
 		if len(parts) != 3+len(galEls) {
 			return fail(fmt.Errorf("party %d sent %d key shares, expected %d", k, len(parts), 3+len(galEls)))
 		}
-		pk := rlwe.NewPublicKey(ctx.params)
-		if err := decode(pk, parts[0], ctx.params); err != nil {
+		pk := rlwe.NewPublicKey(ctx.rp)
+		if err := decode(pk, parts[0], ctx.rp); err != nil {
 			return fail(fmt.Errorf("party %d: %w", k, err))
 		}
 		own = append(own, pk)
 		var ckgShare multiparty.PublicKeyGenShare
 		var r1 multiparty.RelinearizationKeyGenShare
-		if err := decode(&ckgShare, parts[1], ctx.params); err != nil {
+		if err := decode(&ckgShare, parts[1], ctx.rp); err != nil {
 			return fail(fmt.Errorf("party %d: %w", k, err))
 		}
-		if err := decode(&r1, parts[2], ctx.params); err != nil {
+		if err := decode(&r1, parts[2], ctx.rp); err != nil {
 			return fail(fmt.Errorf("party %d: %w", k, err))
 		}
 		if k == 0 {
@@ -251,7 +260,7 @@ func ckl_mp_server_round1(h C.uint64_t, seed *C.uchar, seedn C.size_t, steps *C.
 		}
 		for i := range galEls {
 			var share multiparty.GaloisKeyGenShare
-			if err := decode(&share, parts[3+i], ctx.params); err != nil {
+			if err := decode(&share, parts[3+i], ctx.rp); err != nil {
 				return fail(fmt.Errorf("party %d: %w", k, err))
 			}
 			if share.GaloisElement != galEls[i] {
@@ -264,11 +273,11 @@ func ckl_mp_server_round1(h C.uint64_t, seed *C.uchar, seedn C.size_t, steps *C.
 			}
 		}
 	}
-	pk := rlwe.NewPublicKey(ctx.params)
+	pk := rlwe.NewPublicKey(ctx.rp)
 	p.ckg.GenPublicKey(ckgAgg, p.ckgCRP, pk)
 	galois := make([]*rlwe.GaloisKey, len(galEls))
 	for i := range galEls {
-		galois[i] = rlwe.NewGaloisKey(ctx.params)
+		galois[i] = rlwe.NewGaloisKey(ctx.rp)
 		if err := p.gkg.GenGaloisKey(gkgAgg[i], p.gkgCRP[i], galois[i]); err != nil {
 			return fail(err)
 		}
@@ -306,23 +315,23 @@ func ckl_mp_party_round2(h C.uint64_t, msg *C.uchar, msgn C.size_t, outp **C.uch
 	if len(parts) < 4 {
 		return fail(errors.New("malformed answer of the server"))
 	}
-	pk := rlwe.NewPublicKey(ctx.params)
-	if err := decode(pk, parts[0], ctx.params); err != nil {
+	pk := rlwe.NewPublicKey(ctx.rp)
+	if err := decode(pk, parts[0], ctx.rp); err != nil {
 		return fail(err)
 	}
 	var round1 multiparty.RelinearizationKeyGenShare
-	if err := decode(&round1, parts[1], ctx.params); err != nil {
+	if err := decode(&round1, parts[1], ctx.rp); err != nil {
 		return fail(err)
 	}
 	var own []*rlwe.PublicKey
 	for _, b := range parts[2:] {
-		k := rlwe.NewPublicKey(ctx.params)
-		if err := decode(k, b, ctx.params); err != nil {
+		k := rlwe.NewPublicKey(ctx.rp)
+		if err := decode(k, b, ctx.rp); err != nil {
 			return fail(err)
 		}
 		own = append(own, k)
 	}
-	rkg := multiparty.NewRelinearizationKeyGenProtocol(ctx.params)
+	rkg := multiparty.NewRelinearizationKeyGenProtocol(ctx.rp)
 	_, _, r2 := rkg.AllocateShare()
 	rkg.GenShareRoundTwo(ctx.mp.ephSk, ctx.sk, round1, &r2)
 	ctx.mp.ephSk, ctx.mp.partyKeys = nil, own
@@ -354,11 +363,11 @@ func ckl_mp_server_round2(h C.uint64_t, msg *C.uchar, msgn C.size_t) (rc C.int) 
 	if len(messages) != len(ctx.mp.partyKeys) {
 		return fail(fmt.Errorf("%d relinearization shares for %d parties", len(messages), len(ctx.mp.partyKeys)))
 	}
-	rkg := multiparty.NewRelinearizationKeyGenProtocol(ctx.params)
+	rkg := multiparty.NewRelinearizationKeyGenProtocol(ctx.rp)
 	var agg multiparty.RelinearizationKeyGenShare
 	for k, m := range messages {
 		var share multiparty.RelinearizationKeyGenShare
-		if err := decode(&share, m, ctx.params); err != nil {
+		if err := decode(&share, m, ctx.rp); err != nil {
 			return fail(fmt.Errorf("party %d: %w", k, err))
 		}
 		if k == 0 {
@@ -367,7 +376,7 @@ func ckl_mp_server_round2(h C.uint64_t, msg *C.uchar, msgn C.size_t) (rc C.int) 
 			rkg.AggregateShares(agg, share, &agg)
 		}
 	}
-	rlk := rlwe.NewRelinearizationKey(ctx.params)
+	rlk := rlwe.NewRelinearizationKey(ctx.rp)
 	rkg.GenRelinearizationKey(*ctx.mp.round1, agg, rlk)
 	ctx.setKeys(rlwe.NewMemEvaluationKeySet(rlk, ctx.mp.galois...))
 	ctx.mp.round1, ctx.mp.galois = nil, nil
@@ -378,7 +387,7 @@ func keySwitchProtocol(ctx *context, sigma float64) (multiparty.PublicKeySwitchP
 	if !(sigma > 0) {
 		return multiparty.PublicKeySwitchProtocol{}, errors.New("the flooding noise must be positive")
 	}
-	return multiparty.NewPublicKeySwitchProtocol(ctx.params, ring.DiscreteGaussian{Sigma: sigma, Bound: 6 * sigma})
+	return multiparty.NewPublicKeySwitchProtocol(ctx.rp, ring.DiscreteGaussian{Sigma: sigma, Bound: 6 * sigma})
 }
 
 // ckl_mp_decrypt_share returns the party's share of the switch of a ciphertext to the own key of party target; the
@@ -413,8 +422,12 @@ func ckl_mp_decrypt_share(h C.uint64_t, a C.uint64_t, target C.int, sigma C.doub
 	if err != nil {
 		return fail(err)
 	}
+	sk, err := ctx.partySecret()
+	if err != nil {
+		return fail(err)
+	}
 	share := pcks.AllocateShare(ct.Level())
-	pcks.GenShare(ctx.sk, ctx.mp.partyKeys[int(target)], ct, &share)
+	pcks.GenShare(sk, ctx.mp.partyKeys[int(target)], ct, &share)
 	out, err := share.MarshalBinary()
 	if err != nil {
 		return fail(err)
@@ -457,7 +470,7 @@ func ckl_mp_decrypt_combine(h C.uint64_t, a C.uint64_t, msg *C.uchar, msgn C.siz
 	var agg multiparty.PublicKeySwitchShare
 	for k, m := range messages {
 		var share multiparty.PublicKeySwitchShare
-		if err := decode(&share, m, ctx.params); err != nil {
+		if err := decode(&share, m, ctx.rp); err != nil {
 			return fail(fmt.Errorf("party %d: %w", k, err))
 		}
 		if share.Value[0].Level() != ct.Level() {
@@ -470,7 +483,8 @@ func ckl_mp_decrypt_combine(h C.uint64_t, a C.uint64_t, msg *C.uchar, msgn C.siz
 			return fail(err)
 		}
 	}
-	res := ckks.NewCiphertext(ctx.params, 1, ct.Level())
+	res := rlwe.NewCiphertext(ctx.rp, 1, ct.Level())
+	*res.MetaData = *ct.MetaData
 	pcks.KeySwitch(ct, agg, res)
 	return output(out, res)
 }
