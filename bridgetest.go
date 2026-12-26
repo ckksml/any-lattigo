@@ -80,3 +80,50 @@ func tLoadCiphertext(h uint64, data []byte) error {
 }
 
 func tFree(h uint64) { ckl_free(C.uint64_t(h)) }
+
+func tNewIntContext(logN int, q, p []uint64, t uint64, bfv bool) (uint64, error) {
+	var out C.uint64_t
+	invariant := C.int(0)
+	if bfv {
+		invariant = 1
+	}
+	rc := ckl_int_context_new(C.int(logN), (*C.uint64_t)(unsafe.Pointer(&q[0])), C.int(len(q)),
+		(*C.uint64_t)(unsafe.Pointer(&p[0])), C.int(len(p)), C.uint64_t(t), invariant, &out)
+	return uint64(out), callErr(rc)
+}
+
+func tIntEncrypt(h uint64, values []int64, level int) (uint64, error) {
+	var out C.uint64_t
+	rc := ckl_int_encrypt(C.uint64_t(h), (*C.int64_t)(unsafe.Pointer(&values[0])), C.int(len(values)), C.int(level), &out)
+	return uint64(out), callErr(rc)
+}
+
+func tIntDecrypt(h, ct uint64, n int) ([]int64, error) {
+	values := make([]int64, n)
+	return values, callErr(ckl_int_decrypt(C.uint64_t(h), C.uint64_t(ct), (*C.int64_t)(unsafe.Pointer(&values[0])), C.int(n)))
+}
+
+func tIntMul(h, a, b uint64) (uint64, error) { return tBinary(ckl_int_mul, h, a, b) }
+
+func tIntRotate(h, a uint64, k int64) (uint64, error) {
+	var out C.uint64_t
+	rc := ckl_int_rotate(C.uint64_t(h), C.uint64_t(a), C.longlong(k), &out)
+	return uint64(out), callErr(rc)
+}
+
+// tRotationKey adds the key of a rotation.
+func tRotationKey(h uint64, k int64) error {
+	var element C.uint64_t
+	if err := callErr(ckl_galois_rotation(C.uint64_t(h), C.longlong(k), &element)); err != nil {
+		return err
+	}
+	return callErr(ckl_keygen_galois(C.uint64_t(h), &element, 1))
+}
+
+func tSelector(h uint64, value int64, level int) (uint64, error) {
+	var out C.uint64_t
+	rc := ckl_selector_encrypt(C.uint64_t(h), C.int64_t(value), C.int(level), &out)
+	return uint64(out), callErr(rc)
+}
+
+func tSelect(h, a, s uint64) (uint64, error) { return tBinary(ckl_selector_mul, h, a, s) }

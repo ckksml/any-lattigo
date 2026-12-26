@@ -1,4 +1,4 @@
-# Builds the wheels, then installs and tests each one on a clean machine without Go or a C compiler: the C interface,
+# Builds the wheels, then installs and tests each one on a clean machine without Go or a C compiler: both interfaces,
 # the backend tests of ckksml and encrypted predictions. The library does not use the Python C API, so one wheel
 # (py3-none-<platform>) serves every Python version. A version tag publishes the wheels (GitHub release; PyPI when the
 # repository variable PUBLISH_TO_PYPI is "true") only if every build and every test passed.
@@ -188,7 +188,7 @@ jobs:
         run: |
           python -m pip install numpy pytest
           python -m pip install --no-index --find-links dist any-lattigo
-      - name: Tests of the C interface
+      - name: Tests of the Python and C interfaces
         # outside the checkout, so that the installed package is the one imported
         run: cp -r tests ci go.mod versions.env "$RUNNER_TEMP" && cd "$RUNNER_TEMP" && python -m pytest -q tests
       - name: ckksml end to end

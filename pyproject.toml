@@ -5,15 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "any-lattigo"
 dynamic = ["version"]   # any_lattigo/__init__.py
-description = "Lattigo's CKKS scheme as a C library, on Linux, Windows and macOS (not an official Lattigo package)"
+description = "Lattigo for Python on Linux, Windows and macOS: CKKS, BGV, BFV (not an official Lattigo package)"
 readme = "README.md"
 requires-python = ">=3.9"
+dependencies = ["numpy"]
 # the bridge is BSD-3-Clause like ckksml; the library links Lattigo (Apache-2.0) and the Go modules of
 # THIRD_PARTY_LICENSES.txt (BSD-3-Clause, MIT, ISC)
 license = "BSD-3-Clause AND Apache-2.0 AND MIT AND ISC"
 license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.txt"]
 authors = [{ name = "Bryan Kano Ferreira" }, { name = "Routo Terada" }]
-keywords = ["homomorphic encryption", "CKKS", "Lattigo", "ckksml"]
+keywords = ["homomorphic encryption", "fhe", "ckks", "bfv", "bgv", "multiparty computation", "lattigo"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
