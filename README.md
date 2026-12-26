@@ -10,7 +10,7 @@
 [Lattigo](https://github.com/tuneinsight/lattigo), a homomorphic encryption library written in Go, for Python:
 computations on encrypted integers and real numbers, installed with pip on Linux, Windows and macOS.
 
-It was first made for [ckksml](https://github.com/kanokobo/ckksml), but it does not depend on it and can be used in any
+It was first made for [ckksml](https://ckksml.org), but it does not depend on it and can be used in any
 project. It is not an official Lattigo package.
 
 ```python
