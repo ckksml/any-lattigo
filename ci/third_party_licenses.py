@@ -36,7 +36,7 @@ def modules() -> dict[str, tuple[str, str]]:
 def render() -> str:
     found = modules()
     first = "github.com/tuneinsight/lattigo/v6"
-    parts = ["ckksml-lattigo links the following Go modules. Their licences follow.\n"]
+    parts = ["any-lattigo links the following Go modules. Their licences follow.\n"]
     for path in sorted(found, key=lambda p: (p != first, p)):
         version, directory = found[path]
         files = [f for f in sorted(Path(directory).iterdir()) if f.name.upper().startswith(("LICENSE", "LICENCE", "NOTICE"))]

@@ -1,4 +1,4 @@
-module github.com/ckksml/ckksml-lattigo
+module github.com/ckksml/any-lattigo
 
 go 1.26.0
 

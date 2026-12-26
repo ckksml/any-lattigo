@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import ckksml_lattigo
+import any_lattigo
 
 LOG_N, SCALE = 12, 2.0**40      # a small ring: fast, and not secure
 SLOTS = 1 << (LOG_N - 1)
@@ -45,7 +45,7 @@ def primes(bits, count):
 
 @pytest.fixture(scope="module")
 def lib():
-    library = ctypes.CDLL(ckksml_lattigo.library_path())
+    library = ctypes.CDLL(any_lattigo.library_path())
     library.ckl_free.argtypes, library.ckl_free.restype = [handle], None
     return library
 
@@ -105,4 +105,4 @@ def test_errors_come_back_as_messages(lib, context):
 
 def test_lattigo_version_matches_go_mod():
     go_mod = Path(__file__).resolve().parent.parent / "go.mod"
-    assert re.search(r"lattigo/v6 v(\S+)", go_mod.read_text())[1] == ckksml_lattigo.LATTIGO_VERSION
+    assert re.search(r"lattigo/v6 v(\S+)", go_mod.read_text())[1] == any_lattigo.LATTIGO_VERSION

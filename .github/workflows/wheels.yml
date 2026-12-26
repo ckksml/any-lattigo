@@ -93,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir x && cd x && python -m zipfile -e ../dist/*.whl .
-          deps=$(C:/msys64/ucrt64/bin/objdump.exe -p ckksml_lattigo/*.dll | awk '/DLL Name/ {print $3}' | sort -u)
+          deps=$(C:/msys64/ucrt64/bin/objdump.exe -p any_lattigo/*.dll | awk '/DLL Name/ {print $3}' | sort -u)
           echo "$deps"
           if echo "$deps" | grep -v -i -E '^(kernel32|api-ms-win-crt-.*|ucrtbase|msvcrt|ws2_32|advapi32|ntdll|winmm)\.dll$'; then
             echo "::error::the bridge depends on a DLL that Windows does not ship"; exit 1
@@ -137,7 +137,7 @@ jobs:
           set -euo pipefail
           ls dist/*-macosx_12_0_${{ matrix.arch }}.whl
           mkdir x && cd x && python -m zipfile -e ../dist/*.whl .
-          lib=$(ls ckksml_lattigo/*.dylib)
+          lib=$(ls any_lattigo/*.dylib)
           test "$(lipo -archs "$lib")" = "${{ matrix.arch }}"
           otool -l "$lib" | grep -A4 LC_BUILD_VERSION
           otool -L "$lib"
@@ -187,7 +187,7 @@ jobs:
         # the wheel from this run only, never one from PyPI
         run: |
           python -m pip install numpy pytest
-          python -m pip install --no-index --find-links dist ckksml-lattigo
+          python -m pip install --no-index --find-links dist any-lattigo
       - name: Tests of the C interface
         # outside the checkout, so that the installed package is the one imported
         run: cp -r tests ci go.mod versions.env "$RUNNER_TEMP" && cd "$RUNNER_TEMP" && python -m pytest -q tests
@@ -224,8 +224,8 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           ls dist
-          grep -q "^__version__ = \"${version}\"$" ckksml_lattigo/__init__.py
-          test "$(ls dist/ckksml_lattigo-"${version}"-*.whl | wc -l)" -eq 5
+          grep -q "^__version__ = \"${version}\"$" any_lattigo/__init__.py
+          test "$(ls dist/any_lattigo-"${version}"-*.whl | wc -l)" -eq 5
           test "$(ls dist | wc -l)" -eq 5
       - name: Create the release
         env:
@@ -234,7 +234,7 @@ jobs:
           lattigo=$(awk '/lattigo\/v6/ {print $3}' go.mod)
           printf 'Built from Lattigo %s.\n' "$lattigo" > notes.md
           gh release create "${GITHUB_REF_NAME}" dist/*.whl --repo "${GITHUB_REPOSITORY}" \
-            --title "ckksml-lattigo ${GITHUB_REF_NAME#v}" --notes-file notes.md
+            --title "any-lattigo ${GITHUB_REF_NAME#v}" --notes-file notes.md
 
   pypi:
     needs: github-release

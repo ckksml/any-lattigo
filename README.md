@@ -1,7 +1,10 @@
-# ckksml-lattigo
+# any-lattigo
 
 The CKKS scheme of [Lattigo](https://github.com/tuneinsight/lattigo), a homomorphic encryption library written in Go,
-as a compiled C library in a Python package, built for [ckksml](https://github.com/ckksml/ckksml).
+as a compiled C library in a Python package, installed with pip on Linux, Windows and macOS.
+
+It was first made for [ckksml](https://github.com/ckksml/ckksml), but it does not depend on it and can be used in any
+project. It is not an official Lattigo package.
 
 Lattigo has no Python package. This repository holds a bridge that exports its CKKS scheme with a C interface, and
 builds it for:
@@ -19,8 +22,7 @@ installs on Python 3.9 or later.
 
 ## Why this package exists
 
-We made it for the ckksml project, so that ckksml runs on Lattigo on every platform without Go or a compiler. It does
-not depend on ckksml, so it may be useful to you too:
+ckksml had to run on Lattigo on every platform, without Go or a compiler. The same package is useful elsewhere:
 
 - **Lattigo's CKKS from Python**, or from any language that can call a C library.
 - **Bootstrapping and multiparty keys**, which the bridge exports along with encryption and arithmetic.
@@ -41,7 +43,7 @@ and report problems of these wheels here rather than to them.
 ## Installation
 
 ```bash
-pip install ckksml-lattigo
+pip install any-lattigo
 ```
 
 The first release on PyPI is in preparation; until then this command does not find the package.
@@ -61,9 +63,9 @@ Without ckksml, load the library with `ctypes`:
 
 ```python
 import ctypes
-import ckksml_lattigo
+import any_lattigo
 
-lib = ctypes.CDLL(ckksml_lattigo.library_path())
+lib = ctypes.CDLL(any_lattigo.library_path())
 ```
 
 The functions are those marked `//export` in [bridge.go](bridge.go) and [multiparty.go](multiparty.go).
@@ -73,7 +75,7 @@ multiplies and rotates them, and decrypts the results.
 ## Versions
 
 The package has its own version numbers, because the bridge changes independently of Lattigo.
-`ckksml_lattigo.LATTIGO_VERSION` is the Lattigo release inside, pinned in [go.mod](go.mod).
+`any_lattigo.LATTIGO_VERSION` is the Lattigo release inside, pinned in [go.mod](go.mod).
 
 ## How the wheels are built
 
@@ -98,7 +100,7 @@ pip install .
 pytest tests
 ```
 
-`CKKSML_LATTIGO_LIBRARY=/path/to/libckksml_lattigo.so` makes ckksml load a library built by hand.
+`CKKSML_LATTIGO_LIBRARY=/path/to/libany_lattigo.so` makes ckksml load a library built by hand.
 
 ## License
 

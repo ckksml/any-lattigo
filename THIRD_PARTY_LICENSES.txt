@@ -1,4 +1,4 @@
-ckksml-lattigo links the following Go modules. Their licences follow.
+any-lattigo links the following Go modules. Their licences follow.
 
 ================================================================================
 github.com/tuneinsight/lattigo/v6 v6.3.0
