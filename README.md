@@ -1,11 +1,11 @@
 # any-lattigo
 
 [![PyPI version](https://img.shields.io/pypi/v/any-lattigo)](https://pypi.org/project/any-lattigo/)
-[![Wheels](https://github.com/kanokobo/any-lattigo/actions/workflows/wheels.yml/badge.svg?branch=main&event=push)](https://github.com/kanokobo/any-lattigo/actions/workflows/wheels.yml?query=branch%3Amain)
-[![Lattigo version](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkanokobo%2Fany-lattigo%2Fmain%2Fgo.mod&search=lattigo%2Fv6%20v%28.%2B%29&replace=%241&label=Lattigo&color=blue)](https://github.com/tuneinsight/lattigo/releases)
-[![Python 3.12 | 3.13 | 3.14](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-blue)](https://github.com/kanokobo/any-lattigo#readme)
-[![Platforms: Linux | Windows | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-blue)](https://github.com/kanokobo/any-lattigo#readme)
-[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue)](https://github.com/kanokobo/any-lattigo/blob/main/LICENSE)
+[![Wheels](https://github.com/enkando/any-lattigo/actions/workflows/wheels.yml/badge.svg?branch=main&event=push)](https://github.com/enkando/any-lattigo/actions/workflows/wheels.yml?query=branch%3Amain)
+[![Lattigo version](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Fenkando%2Fany-lattigo%2Fmain%2Fgo.mod&search=lattigo%2Fv6%20v%28.%2B%29&replace=%241&label=Lattigo&color=blue)](https://github.com/tuneinsight/lattigo/releases)
+[![Python 3.12 | 3.13 | 3.14](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-blue)](https://github.com/enkando/any-lattigo#readme)
+[![Platforms: Linux | Windows | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-blue)](https://github.com/enkando/any-lattigo#readme)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue)](https://github.com/enkando/any-lattigo/blob/main/LICENSE)
 
 [Lattigo](https://github.com/tuneinsight/lattigo), a homomorphic encryption library written in Go, for Python:
 computations on encrypted integers and real numbers, installed with pip on Linux, Windows and macOS.
@@ -119,7 +119,7 @@ With the secret key at hand, the keys of rotations are made when they are first 
 ### Several parties
 
 Each party holds a share of the secret key, a server without secrets computes, and a result opens only if the parties
-take part. The [documentation of the module](https://github.com/kanokobo/any-lattigo/blob/main/any_lattigo/_parties.py) shows the exchange, all of it in bytes, and what
+take part. The [documentation of the module](https://github.com/enkando/any-lattigo/blob/main/any_lattigo/_parties.py) shows the exchange, all of it in bytes, and what
 it protects from.
 
 ### With ckksml
@@ -136,7 +136,7 @@ model.predict(X_test, fhe="execute")
 ### From C and other languages
 
 `any_lattigo.library_path()` gives the compiled library, and importing the package loads neither it nor NumPy. The
-functions are those marked `//export` in the `.go` files; [tests/test_bridge.py](https://github.com/kanokobo/any-lattigo/blob/main/tests/test_bridge.py) is a complete
+functions are those marked `//export` in the `.go` files; [tests/test_bridge.py](https://github.com/enkando/any-lattigo/blob/main/tests/test_bridge.py) is a complete
 example with `ctypes`.
 
 ## Before you rely on it
@@ -154,20 +154,20 @@ example with `ctypes`.
 ## Versions
 
 The package has its own version numbers, because the bridge changes independently of Lattigo.
-`any_lattigo.LATTIGO_VERSION` is the Lattigo release inside, pinned in [go.mod](https://github.com/kanokobo/any-lattigo/blob/main/go.mod).
+`any_lattigo.LATTIGO_VERSION` is the Lattigo release inside, pinned in [go.mod](https://github.com/enkando/any-lattigo/blob/main/go.mod).
 
 ## How the wheels are built
 
-[.github/workflows/wheels.yml](https://github.com/kanokobo/any-lattigo/blob/main/.github/workflows/wheels.yml):
+[.github/workflows/wheels.yml](https://github.com/enkando/any-lattigo/blob/main/.github/workflows/wheels.yml):
 
 1. Checks the bridge: formatting, `go vet`, tests of concurrent use under the race detector, and the list of licenses.
 2. Compiles it with `go build -buildmode=c-shared` for each system. Both macOS wheels are built on an Intel Mac, the
    Apple silicon one by cross-compilation. Each library must need nothing but the system's own libraries.
 3. Installs each wheel on a clean machine of its system, without Go or a compiler, where the
-   [tests of both interfaces](https://github.com/kanokobo/any-lattigo/blob/main/tests), the backend tests of ckksml and encrypted predictions must pass.
+   [tests of both interfaces](https://github.com/enkando/any-lattigo/blob/main/tests), the backend tests of ckksml and encrypted predictions must pass.
 
 A version tag publishes the wheels only if every build and every test passed.
-[.github/workflows/upstream.yml](https://github.com/kanokobo/any-lattigo/blob/main/.github/workflows/upstream.yml) checks for new releases of Lattigo every week, and
+[.github/workflows/upstream.yml](https://github.com/enkando/any-lattigo/blob/main/.github/workflows/upstream.yml) checks for new releases of Lattigo every week, and
 builds and tests them on a branch.
 
 ## Building locally
@@ -183,6 +183,6 @@ pytest tests
 
 ## License
 
-The bridge is under the [BSD 3-Clause License](https://github.com/kanokobo/any-lattigo/blob/main/LICENSE), like ckksml. The compiled library also contains Lattigo,
-under the Apache License 2.0 (Copyright 2022 EPFL, Tune Insight SA; see [NOTICE](https://github.com/kanokobo/any-lattigo/blob/main/NOTICE)), and the Go modules listed
-with their licenses (BSD 3-Clause, MIT, ISC) in [THIRD_PARTY_LICENSES.txt](https://github.com/kanokobo/any-lattigo/blob/main/THIRD_PARTY_LICENSES.txt).
+The bridge is under the [BSD 3-Clause License](https://github.com/enkando/any-lattigo/blob/main/LICENSE), like ckksml. The compiled library also contains Lattigo,
+under the Apache License 2.0 (Copyright 2022 EPFL, Tune Insight SA; see [NOTICE](https://github.com/enkando/any-lattigo/blob/main/NOTICE)), and the Go modules listed
+with their licenses (BSD 3-Clause, MIT, ISC) in [THIRD_PARTY_LICENSES.txt](https://github.com/enkando/any-lattigo/blob/main/THIRD_PARTY_LICENSES.txt).

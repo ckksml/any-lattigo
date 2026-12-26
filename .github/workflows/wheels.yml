@@ -195,7 +195,7 @@ jobs:
         run: |
           . ./versions.env
           cd "$RUNNER_TEMP"
-          curl -fsSL -o ckksml.zip "https://github.com/kanokobo/ckksml/archive/${CKKSML_REF}.zip"
+          curl -fsSL -o ckksml.zip "https://github.com/enkando/ckksml/archive/${CKKSML_REF}.zip"
           python -m pip install scikit-learn
           python -m pip install --no-deps ./ckksml.zip
           python ci/check_ckksml.py
