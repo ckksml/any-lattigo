@@ -1,5 +1,6 @@
 # any-lattigo
 
+[![PyPI version](https://img.shields.io/pypi/v/any-lattigo)](https://pypi.org/project/any-lattigo/)
 [![Wheels](https://github.com/kanokobo/any-lattigo/actions/workflows/wheels.yml/badge.svg?branch=main&event=push)](https://github.com/kanokobo/any-lattigo/actions/workflows/wheels.yml?query=branch%3Amain)
 [![Lattigo version](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkanokobo%2Fany-lattigo%2Fmain%2Fgo.mod&search=lattigo%2Fv6%20v%28.%2B%29&replace=%241&label=Lattigo&color=blue)](https://github.com/tuneinsight/lattigo/releases)
 [![Python 3.12 | 3.13 | 3.14](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-blue)](https://github.com/kanokobo/any-lattigo#readme)
