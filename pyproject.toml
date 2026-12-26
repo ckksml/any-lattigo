@@ -27,7 +27,7 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/ckksml/ckksml"
+Repository = "https://github.com/ckksml/ckksml-lattigo"
 Homepage = "https://ckksml.org"
 Lattigo = "https://github.com/tuneinsight/lattigo"
 
