@@ -28,7 +28,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/ckksml/any-lattigo"
+Homepage = "https://github.com/kanokobo/any-lattigo"
 Lattigo = "https://github.com/tuneinsight/lattigo"
 
 [tool.setuptools]
