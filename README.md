@@ -64,8 +64,6 @@ them.
 pip install any-lattigo
 ```
 
-The first release on PyPI is in preparation; until then this command does not find the package.
-
 ## What it does
 
 | | |
@@ -120,7 +118,7 @@ With the secret key at hand, the keys of rotations are made when they are first 
 ### Several parties
 
 Each party holds a share of the secret key, a server without secrets computes, and a result opens only if the parties
-take part. The [documentation of the module](any_lattigo/_parties.py) shows the exchange, all of it in bytes, and what
+take part. The [documentation of the module](https://github.com/kanokobo/any-lattigo/blob/main/any_lattigo/_parties.py) shows the exchange, all of it in bytes, and what
 it protects from.
 
 ### With ckksml
@@ -137,7 +135,7 @@ model.predict(X_test, fhe="execute")
 ### From C and other languages
 
 `any_lattigo.library_path()` gives the compiled library, and importing the package loads neither it nor NumPy. The
-functions are those marked `//export` in the `.go` files; [tests/test_bridge.py](tests/test_bridge.py) is a complete
+functions are those marked `//export` in the `.go` files; [tests/test_bridge.py](https://github.com/kanokobo/any-lattigo/blob/main/tests/test_bridge.py) is a complete
 example with `ctypes`.
 
 ## Before you rely on it
@@ -155,20 +153,20 @@ example with `ctypes`.
 ## Versions
 
 The package has its own version numbers, because the bridge changes independently of Lattigo.
-`any_lattigo.LATTIGO_VERSION` is the Lattigo release inside, pinned in [go.mod](go.mod).
+`any_lattigo.LATTIGO_VERSION` is the Lattigo release inside, pinned in [go.mod](https://github.com/kanokobo/any-lattigo/blob/main/go.mod).
 
 ## How the wheels are built
 
-[.github/workflows/wheels.yml](.github/workflows/wheels.yml):
+[.github/workflows/wheels.yml](https://github.com/kanokobo/any-lattigo/blob/main/.github/workflows/wheels.yml):
 
 1. Checks the bridge: formatting, `go vet`, tests of concurrent use under the race detector, and the list of licenses.
 2. Compiles it with `go build -buildmode=c-shared` for each system. Both macOS wheels are built on an Intel Mac, the
    Apple silicon one by cross-compilation. Each library must need nothing but the system's own libraries.
 3. Installs each wheel on a clean machine of its system, without Go or a compiler, where the
-   [tests of both interfaces](tests), the backend tests of ckksml and encrypted predictions must pass.
+   [tests of both interfaces](https://github.com/kanokobo/any-lattigo/blob/main/tests), the backend tests of ckksml and encrypted predictions must pass.
 
 A version tag publishes the wheels only if every build and every test passed.
-[.github/workflows/upstream.yml](.github/workflows/upstream.yml) checks for new releases of Lattigo every week, and
+[.github/workflows/upstream.yml](https://github.com/kanokobo/any-lattigo/blob/main/.github/workflows/upstream.yml) checks for new releases of Lattigo every week, and
 builds and tests them on a branch.
 
 ## Building locally
@@ -184,6 +182,6 @@ pytest tests
 
 ## License
 
-The bridge is under the [BSD 3-Clause License](LICENSE), like ckksml. The compiled library also contains Lattigo,
-under the Apache License 2.0 (Copyright 2022 EPFL, Tune Insight SA; see [NOTICE](NOTICE)), and the Go modules listed
-with their licenses (BSD 3-Clause, MIT, ISC) in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+The bridge is under the [BSD 3-Clause License](https://github.com/kanokobo/any-lattigo/blob/main/LICENSE), like ckksml. The compiled library also contains Lattigo,
+under the Apache License 2.0 (Copyright 2022 EPFL, Tune Insight SA; see [NOTICE](https://github.com/kanokobo/any-lattigo/blob/main/NOTICE)), and the Go modules listed
+with their licenses (BSD 3-Clause, MIT, ISC) in [THIRD_PARTY_LICENSES.txt](https://github.com/kanokobo/any-lattigo/blob/main/THIRD_PARTY_LICENSES.txt).
