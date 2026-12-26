@@ -161,8 +161,8 @@ class Party:
         Look at what is being decrypted before you agree: the share opens any ciphertext it is made for. A noise
         of ``noise_bits`` bits hides the key in it, better the further it is above the noise of the ciphertext, some 15
         bits. In BFV and BGV it does not change the values, and the default is the largest that the ciphertext allows,
-        up to 100 bits. In CKKS it is part of the result: the default leaves errors of about 0.001, so it is only 23 bits
-        with ``scale_bits=40``. Use a larger ``scale_bits``, such as 55, to hide the key better.
+        up to 100 bits. In CKKS it is part of the result: the default leaves errors of about 0.001, so it is only 23
+        bits with ``scale_bits=40``. Use a larger ``scale_bits``, such as 55, to hide the key better.
         """
         self._ready()
         if not 0 <= receiver < self.parties:
