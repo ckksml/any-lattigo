@@ -3,7 +3,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/any-lattigo)](https://pypi.org/project/any-lattigo/)
 [![Wheels](https://github.com/enkando/any-lattigo/actions/workflows/wheels.yml/badge.svg?branch=main&event=push)](https://github.com/enkando/any-lattigo/actions/workflows/wheels.yml?query=branch%3Amain)
 [![Lattigo version](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Fenkando%2Fany-lattigo%2Fmain%2Fgo.mod&search=lattigo%2Fv6%20v%28.%2B%29&replace=%241&label=Lattigo&color=blue)](https://github.com/tuneinsight/lattigo/releases)
-[![Python 3.12 | 3.13 | 3.14](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-blue)](https://github.com/enkando/any-lattigo#readme)
+[![Python 3.12 | 3.13 | 3.14 | 3.15](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue)](https://github.com/enkando/any-lattigo#readme)
 [![Platforms: Linux | Windows | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-blue)](https://github.com/enkando/any-lattigo#readme)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue)](https://github.com/enkando/any-lattigo/blob/main/LICENSE)
 
@@ -29,11 +29,11 @@ interface over it, and builds them for:
 
 | System | Python |
 |---|---|
-| Linux x86-64, glibc 2.28 or later (Ubuntu 20.04+, Debian 10+, RHEL 8+) | 3.12, 3.13, 3.14 |
-| Linux ARM64, glibc 2.28 or later | 3.12, 3.13, 3.14 |
-| Windows 10 or later, x86-64 | 3.12, 3.13, 3.14 |
-| macOS 12 or later, Intel | 3.12, 3.13, 3.14 |
-| macOS 12 or later, Apple silicon | 3.12, 3.13, 3.14 |
+| Linux x86-64, glibc 2.28 or later (Ubuntu 20.04+, Debian 10+, RHEL 8+) | 3.12, 3.13, 3.14, 3.15 |
+| Linux ARM64, glibc 2.28 or later | 3.12, 3.13, 3.14, 3.15 |
+| Windows 10 or later, x86-64 | 3.12, 3.13, 3.14, 3.15 |
+| macOS 12 or later, Intel | 3.12, 3.13, 3.14, 3.15 |
+| macOS 12 or later, Apple silicon | 3.12, 3.13, 3.14, 3.15 |
 
 These are the versions tested. The library does not use the Python C API, so there is one wheel per system, which
 installs on Python 3.9 or later.

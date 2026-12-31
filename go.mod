@@ -1,6 +1,6 @@
 module github.com/enkando/any-lattigo
 
-go 1.26.0
+go 1.26.12
 
 require github.com/tuneinsight/lattigo/v6 v6.3.0
 

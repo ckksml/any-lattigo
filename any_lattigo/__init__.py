@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 import sys
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 #: the Lattigo release the library is built from
 LATTIGO_VERSION = "6.3.0"
 
