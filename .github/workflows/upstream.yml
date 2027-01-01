@@ -1,5 +1,6 @@
-# Every Monday, checks for a new release of Lattigo. If there is one, pushes a branch that moves the bridge to it,
-# starts the wheels workflow on it, which builds and tests every platform, and opens an issue with the links.
+# Every Monday, checks for a new release of Lattigo, and of Go, which compiles it. For each one, pushes a branch that
+# moves the bridge to it, starts the wheels workflow on it, which builds and tests every platform, and opens an issue
+# with the links.
 # Merging stays a decision of the maintainers. (Workflows may not open pull requests in this organization.)
 name: upstream
 
@@ -15,7 +16,14 @@ permissions:
 
 jobs:
   check:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Lattigo, script: ci/update_upstream.py, branch: upstream, commit: Build from Lattigo }
+          - { name: Go, script: ci/update_go.py, branch: go, commit: Build with Go }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -27,25 +35,25 @@ jobs:
           cache: false
       - id: update
         run: |
-          version="$(python ci/update_upstream.py)"
+          version="$(python ${{ matrix.script }})"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - if: steps.update.outputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.update.outputs.version }}
         run: |
-          branch="upstream-${VERSION}"
+          branch="${{ matrix.branch }}-${VERSION}"
           if git ls-remote --exit-code --heads origin "${branch}" >/dev/null; then
             echo "The branch for ${VERSION} already exists"; exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "${branch}"
-          git commit -am "Build from Lattigo ${VERSION}"
+          git commit -am "${{ matrix.commit }} ${VERSION}"
           git push origin "${branch}"
           # a push made with the workflow token does not trigger workflows; a dispatch does
           gh workflow run wheels.yml --ref "${branch}"
           url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
-          gh issue create --title "New Lattigo release: ${VERSION}" --body "The branch \`${branch}\` moves the bridge to it. \
+          gh issue create --title "New ${{ matrix.name }} release: ${VERSION}" --body "The branch \`${branch}\` moves the bridge to it. \
           Builds and tests of every platform: ${url}/actions?query=branch%3A${branch}. \
           If they pass, open the pull request: ${url}/compare/main...${branch}?expand=1"

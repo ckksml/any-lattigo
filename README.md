@@ -167,8 +167,8 @@ The package has its own version numbers, because the bridge changes independentl
    [tests of both interfaces](https://github.com/enkando/any-lattigo/blob/main/tests), the backend tests of ckksml and encrypted predictions must pass.
 
 A version tag publishes the wheels only if every build and every test passed.
-[.github/workflows/upstream.yml](https://github.com/enkando/any-lattigo/blob/main/.github/workflows/upstream.yml) checks for new releases of Lattigo every week, and
-builds and tests them on a branch.
+[.github/workflows/upstream.yml](https://github.com/enkando/any-lattigo/blob/main/.github/workflows/upstream.yml) checks for new releases of Lattigo, and of
+Go, which compiles it, every week, and builds and tests them on a branch.
 
 ## Building locally
 
